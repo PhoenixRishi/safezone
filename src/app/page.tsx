@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ArrowUpRight, Database, HeartHandshake, Layers3, LockKeyhole, ShieldAlert } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -13,16 +14,16 @@ export default function Home() {
       <header className="border-b border-slate-200 bg-white/85 dark:border-slate-800 dark:bg-slate-950/85">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
           <div className="flex items-center gap-2 text-lg font-bold tracking-tight"><ShieldAlert className="text-rose-700 dark:text-rose-400" aria-hidden="true"/> SafeZone</div>
-          <ThemeToggle />
+          <div className="flex items-center gap-4"><Link className="text-sm font-semibold text-rose-700 underline dark:text-rose-300" href="/login">Sign in</Link><Link className="text-sm font-semibold text-rose-700 underline dark:text-rose-300" href="/signup">Register</Link><ThemeToggle /></div>
         </div>
       </header>
       <main id="main" className="mx-auto max-w-6xl px-5 py-14 sm:px-8 sm:py-20">
         <div className="max-w-3xl">
-          <div className="inline-flex items-center rounded-full border border-amber-400 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">PHASE 1 · DEVELOPMENT FOUNDATION</div>
+          <div className="inline-flex items-center rounded-full border border-amber-400 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">PHASE 2 · ACCOUNT SECURITY</div>
           <h1 className="mt-7 text-4xl font-extrabold tracking-tight sm:text-6xl">Safer communities start with <span className="text-rose-700 dark:text-rose-400">shared awareness.</span></h1>
-          <p className="mt-6 max-w-2xl text-lg leading-relaxed text-slate-600 dark:text-slate-300">SafeZone is being built for private incident reporting, area-level risk maps, and verified emergency coordination. This installation is an infrastructure preview, not a live safety service.</p>
+          <p className="mt-6 max-w-2xl text-lg leading-relaxed text-slate-600 dark:text-slate-300">SafeZone now supports verified personal accounts and protected role-based access. Incident reporting, risk maps, and emergency coordination are not operational yet.</p>
         </div>
-        <section className="mt-12 grid gap-4 md:grid-cols-3" aria-label="Phase 1 capabilities">
+        <section className="mt-12 grid gap-4 md:grid-cols-3" aria-label="SafeZone foundation">
           {modules.map(({ icon: Icon, title, body }) => (
             <article key={title} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <Icon className="mb-4 text-rose-700 dark:text-rose-400" size={26} aria-hidden="true" />
@@ -39,7 +40,7 @@ export default function Home() {
         </section>
         <div className="mt-8"><a href="/api/health" className="inline-flex items-center gap-1 text-sm font-semibold text-rose-700 underline underline-offset-4 hover:text-rose-900 dark:text-rose-300" rel="nofollow">Infrastructure health endpoint <ArrowUpRight size={16} aria-hidden="true"/></a></div>
       </main>
-      <footer className="mx-auto max-w-6xl px-5 pb-8 text-xs text-slate-500 dark:text-slate-400">SafeZone · Foundation preview · No dispatch or public safety monitoring is operational</footer>
+      <footer className="mx-auto max-w-6xl px-5 pb-8 text-xs text-slate-500 dark:text-slate-400">SafeZone · Authentication preview · No dispatch or public safety monitoring is operational</footer>
     </div>
   );
 }

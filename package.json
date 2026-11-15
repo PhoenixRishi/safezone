@@ -1,6 +1,6 @@
 {
   "name": "safezone",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "engines": {
     "node": ">=22.14.0"
@@ -18,13 +18,22 @@
     "db:migrate": "tsx src/lib/db/migrate.ts",
     "db:studio": "drizzle-kit studio",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build",
-    "db:check": "tsx scripts/check-database.ts"
+    "db:check": "tsx scripts/check-database.ts",
+    "auth:bootstrap-admin": "tsx scripts/bootstrap-admin.ts"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.0"
+    }
   },
   "dependencies": {
+    "@better-auth/drizzle-adapter": "1.7.23",
     "@next/env": "16.4.6",
+    "@node-rs/argon2": "2.2.2",
     "@radix-ui/react-slot": "^1.2.3",
     "@upstash/ratelimit": "2.2.1",
     "@upstash/redis": "1.41.0",
+    "better-auth": "1.7.23",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "drizzle-orm": "0.45.4",

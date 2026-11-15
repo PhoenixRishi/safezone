@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "SafeZone | Community Safety",
-  description: "Community-first safety platform. Phase 1 foundation — safety services not yet active.",
+  description: "Community-first safety platform. Verified accounts and privacy-first community safety foundation — emergency services not yet active.",
   robots: { index: false, follow: false },
 };
 

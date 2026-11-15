@@ -1,190 +1,185 @@
-# SafeZone — Phase 1, Vercel-first edition
+# SafeZone — Phase 2 (Vercel + Supabase + Upstash)
 
-**Status: foundation/demo only, NOT an operational emergency-response service.** Registration, reporting, police dispatch, and SOS do not work in Phase 1. In India, call **112** for an emergency. Never claim police have received an alert without independently verified integration and acknowledgment.
+**Target:** https://safezone.sukhad.online • **Status:** Authentication milestone only. NOT a live emergency response system.
 
-This is the **revised Phase 1** of the 8-phase SafeZone project, not a completed 8-phase product. No Docker, local PostgreSQL, or Redis server is needed to develop it. Use a fresh Supabase database (do not reuse a database where the earlier Docker migration was already applied).
+This is a **full project replacement** for the Phase 1 code tree. It *extends* the existing Supabase database; it does not reset tables, reports or migrations. Keep `.git`, `.env.local` and the existing Vercel project. Do not commit secrets.
 
-## Production-target architecture
+## Implemented in Phase 2
 
+- Better Auth (Next.js Route Handlers; email/password + username login), Argon2id hashing, Zod input schemas.
+- Resend email verification and password-reset links; unverified passwords cannot log in, reset revokes existing sessions.
+- Secure host-only session cookies on HTTPS, database-stored sessions (no cookie cache), revoke individual sessions and sign out all devices.
+- Server-side user/police/admin authorization, role fields not accepted in public registration, disabled-account checks.
+- Optional Google OAuth configuration (off by default).
+- Admin-only police department creation and single-use officer invitations (email-verified recipient + expiring hashed token); re-login after provisioning.
+- Upstash atomic Redis rate limits for Better Auth requests, fail closed if Redis unavailable.
+- Incremental `drizzle/0001_auth.sql` migration; auth tables RLS accessible only through the server database role.
+- Tests: Vitest, Playwright public auth pages, SQL smoke checks, existing phase 1 tests.
+
+**Not implemented yet:** SOS/police dispatch, reports/map, police dashboard, TOTP/2FA (planned before police access is used operationally), privacy export/deletion, moderation. Admin police provisioner in Phase 2 is not the Phase 6 admin analytics panel.
+
+## Directory layout (new and changed paths)
+
+```text
+safezone/
+├── drizzle/0000_foundation.sql               # UNCHANGED live Phase 1 migration
+├── drizzle/0001_auth.sql                     # NEW Phase 2 migration
+├── drizzle/meta/_journal.json                # New migration registered
+├── src/lib/db/schema.ts                      # Existing + Better Auth tables/invites
+├── src/lib/env.ts                            # Environment Zod schemas
+├── src/lib/auth.ts                           # Better Auth server setup
+├── src/lib/auth-client.ts                    # Browser-facing Better Auth client
+├── src/lib/auth/{authorization,email,password,rate-limit,validation}.ts
+├── src/app/api/auth/[...all]/route.ts        # Auth HTTP endpoints
+├── src/app/{signup,login,check-email,forgot-password,reset-password}/page.tsx
+├── src/app/account/page.tsx
+├── src/app/admin/police/{page,actions}.tsx/ts
+├── src/app/join-police/{page,actions}.tsx/ts
+├── src/components/auth/{auth-form,account-controls,police-admin-forms}.tsx
+├── scripts/bootstrap-admin.ts                # One-time verified-user bootstrap
+├── tests/unit/auth-*.test.ts
+├── tests/sql/auth-smoke.sql
+├── tests/e2e/auth-pages.spec.ts
+├── .github/workflows/ci.yml
+└── .env.example
 ```
-Mobile/browser / installable PWA (future)
-    |
-    v
-Vercel Mumbai (bom1) — Next.js 16 App Router, TypeScript, shadcn-style UI, Tailwind 4
-    |                                   |
-    |                                   +--> Upstash Redis REST (rate limiting/cache)
-    |
-    +--> Supabase PostgreSQL + PostGIS (Mumbai/ap-south-1)
-    |      ├── restricted safezone_app login through transaction pooler (6543)
-    |      ├── migration-only postgres owner through direct/session (5432)
-    |      ├── PostGIS in extensions schema
-    |      └── RLS + revoked public Data API grants on SafeZone tables
-    |
-    +--> Inngest event handler (no jobs until Phase 4)
-           └── future retryable SMS/email/webhook notifications
 
-Future real-time: Supabase Realtime with tightly authorized private subscriptions,
-plus polling/Push fallback; DO NOT run a WebSocket server in Vercel Functions.
-```
+## Step 1 — Copy into existing GitHub Desktop clone (Windows)
 
-### Why not BullMQ or Docker on Vercel?
+1. Make a backup of `C:\Users\Dell\Documents\GitHub\safezone` (do not upload it).
+2. Extract Phase 2 ZIP to a temporary location.
+3. **Copy its contents** into `C:\Users\Dell\Documents\GitHub\safezone`, replacing matching files. **Never delete `.git` or your `.env.local`.** Do not copy an extracted parent directory as a nested `safezone-phase2` folder.
+4. Phase 1 `src/app/api/inngest/route.ts` and `src/lib/inngest/client.ts` were removed earlier; leave them absent. Inngest returns when Phase 4 starts.
+5. Keep your existing `package-lock.json` until the next step; `npm install` will update it. The ZIP intentionally omits a lockfile because the package registry was inaccessible in the generation environment. You must commit the freshly resolved lockfile.
+6. In VS Code open the GitHub `safezone` folder and in **CMD** run:
 
-BullMQ requires an always-running consumer. Vercel's request-driven Functions are not suitable for a permanent worker. Inngest provides durable event orchestration and retries while calling Vercel Route Handlers on demand. Upstash provides Redis over HTTPS for caching and rate limiting — Redis is not installed on the Vercel server. Vercel Daemons (beta) can host workers, but that adds operational complexity and isn't required for the recommended architecture.
-
-### Required websites and accounts
-
-| Platform | Purpose | Action |
-|---|---|---|
-| https://github.com | Code repository, pull requests, CI | Create a **private** `safezone` repository initially |
-| https://supabase.com/dashboard | PostgreSQL + PostGIS | Create a **new** project in **South Asia (Mumbai), ap-south-1** |
-| https://console.upstash.com | Redis over HTTPS | Create a Redis DB near Mumbai (closest available region) |
-| https://vercel.com | Host the Next.js application | Import the GitHub repository; choose **Mumbai `bom1`** function region |
-| https://www.inngest.com | Background workflows | Connect to Vercel; configure Phase 4 notification jobs later |
-| https://resend.com | Verification/reset email | Phase 2 |
-| https://www.twilio.com | SMS/WhatsApp (subject to registration, location and approval) | Phase 4 |
-| https://www.maptiler.com or https://protomaps.com | MapLibre vector tile hosting | Phase 3; check licensing/keys |
-| https://sentry.io | Error monitoring | Phase 8 |
-
-**Operational caution:** Real police integration requires coordination and explicit authorization with actual police departments. Neither this code nor a provider account automatically sends an alert to police. Create an escalation/fallback plan before public launch. The system requires availability monitoring, anti-abuse, consent, location minimization, security review, delivery receipts, and end-to-end drills.
-
-## Windows PowerShell setup (NO Docker)
-
-### 1. Install prerequisites
-
-- Node.js 22+, Git, VS Code (or any editor). Node 22 is the CI runtime.
-- Optional `npm install -g vercel` for CLI deployments. Connecting GitHub through the Vercel dashboard is sufficient.
-
-Unzip and open this directory in a PowerShell terminal:
-
-```powershell
+```cmd
+cd %USERPROFILE%\Documents\GitHub\safezone
 npm install
-Copy-Item .env.example .env.local
 ```
 
-Do NOT commit `.env.local` or share screenshots exposing the DB password or Redis token.
+Do not push until installation, compilation, and tests have passed on your machine.
 
-### 2. Create the Supabase database
+## Step 2 — Set up Resend email
 
-1. Supabase -> **New project**, choose `ap-south-1` (Mumbai). Store the generated admin password securely.
-2. Database -> **Extensions** -> enable `postgis`, **in schema `extensions`** (the Phase 1 migration also attempts to create the extension, if not already enabled). Do not install PostGIS in `public`.
-3. Settings -> **API** -> disable Supabase Data API / PostgREST if you are using **only Drizzle** (recommended). Never expose DB passwords or a `service_role` key to the browser.
-4. Supabase SQL Editor -> open `supabase/00-create-app-role.sql`. Replace its placeholder with a **new random password, minimum 32 chars**, then execute. Save that password in your password manager. The template intentionally fails if left unchanged.
-5. Supabase Dashboard -> **Connect** -> copy the **transaction pooler** connection string (`6543`). Replace `postgres.PROJECT_REF` with `safezone_app.PROJECT_REF`, replacing password with the new app-role password. Paste it into `DATABASE_URL` in `.env.local`. Custom roles on Supabase pooler require the `.PROJECT_REF` username suffix.
-6. In the Connect dialog, copy the **direct** database connection string (best when IPv6 is available) or **session pooler** (`5432`, IPv4 compatible). Keep its `postgres` admin username. Paste into `DATABASE_MIGRATION_URL` in `.env.local`. **NEVER configure this privileged URL in Vercel.**
-7. Use TLS certificate verification (`?sslmode=verify-full`) and URL-encode special characters in passwords. If TLS fails, correct your connection/certificate configuration; never disable certificate validation just to make it connect.
+1. Open https://resend.com/domains and add a sending domain such as `mail.sukhad.online`.
+2. Add the **exact** SPF/DKIM/MX/TXT records requested by Resend to the DNS host that serves `sukhad.online`. Do **not** alter the existing `@`, `www`, or `safezone` CNAME/A records; your main portfolio and SafeZone website must remain online.
+3. Wait for the domain to become **Verified** in Resend.
+4. Create a restricted sending API key in https://resend.com/api-keys and choose a from-address under the verified domain, e.g. `SafeZone <no-reply@mail.sukhad.online>`.
+5. Resend quota, transactional sending limits and account verification are provider-managed. If verification is pending, signup/verification emails will fail safely.
 
-The SQL migration revokes `anon`/`authenticated` privileges for **SafeZone's tables only**, enables RLS and grants access to `safezone_app`. No broad grants are made across an existing Supabase project's unrelated tables, but use a dedicated project anyway.
+## Step 3 — Update `.env.local` (only on your computer)
 
-> **Important:** If any command runs into `permission denied for schema extensions`, ensure PostGIS was enabled in Supabase's **Extensions** panel and use the `postgres` owner migration URL. Managed-provider privileges vary by project.
+Keep the original Phase 1 keys (`DATABASE_URL`, `DATABASE_MIGRATION_URL`, Upstash URL/token). Add:
 
-### 3. Create Upstash Redis
+```dotenv
+BETTER_AUTH_URL=http://localhost:3000
+BETTER_AUTH_SECRET=YOUR_DIFFERENT_RANDOM_32_PLUS_BYTE_SECRET
+RESEND_API_KEY=re_REAL_API_KEY
+EMAIL_FROM=SafeZone <no-reply@mail.sukhad.online>
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+NEXT_PUBLIC_GOOGLE_LOGIN_ENABLED=false
+```
 
-1. Upstash -> Create Database -> choose Redis and the region nearest the app and Supabase database.
-2. Copy **REST URL** and **REST Token**, not the TCP Redis URL.
-3. Enter `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in `.env.local`.
-4. Never place these values under `NEXT_PUBLIC_`.
+Generate a high-entropy random secret, **do not use the placeholder**:
 
-### 4. Run migration from Windows (one-time per schema revision)
+```cmd
+node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
+```
 
-```powershell
+For production Vercel use a **separate random secret**, and set `BETTER_AUTH_URL` + `NEXT_PUBLIC_APP_URL` to `https://safezone.sukhad.online`. A dedicated Supabase development database is recommended before real users are enrolled.
+
+**Never** add `DATABASE_MIGRATION_URL` to Vercel. No Supabase service-role secret is needed. Only the server uses `DATABASE_URL`/Upstash credentials.
+
+## Step 4 — Apply the new migration from your Windows laptop
+
+```cmd
 npm run db:migrate
 npm run db:check
 ```
 
-`db:check` verifies that the runtime URL connects as `safezone_app`, PostGIS exists, and unauthenticated application connections cannot read private reports. If it fails, fix permissions/URLs before proceeding. The DB migration uses Drizzle's journal; do not manually execute `0000_foundation.sql` if you intend to use `npm run db:migrate`.
+This runs only the unapplied `0001_auth.sql` migration, using the privileged `DATABASE_MIGRATION_URL` already on your laptop. Do **not** paste the migration manually into SQL Editor if you ran this command; do **not** edit `0000_foundation.sql` or reset the Supabase project.
 
-The SQL integration smoke test in GitHub CI also checks row-level policies with an isolated database. For later schema changes, use `npm run db:new` and author versioned SQL; never use `drizzle-kit push` directly on production.
+Check the **public** schema in Supabase: new tables `session`, `account`, `verification`, `police_invites` should appear alongside the existing `users` and Phase 1 tables. Better Auth is *not* Supabase Auth; it uses the database through Drizzle. Supabase Data API remains disabled.
 
-### 5. Start the application
+## Step 5 — Test the local app
 
-```powershell
-npm run dev
-```
-
-- App: http://localhost:3000
-- Health: http://localhost:3000/api/health
-
-Example healthy response **only after your real services are connected**:
-
-```json
-{"status":"ok","checks":{"database":"up","redis":"up"}}
-```
-
-`503` with `"degraded"` means a dependency is unreachable; credentials are not returned. The Inngest endpoint `/api/inngest` is a placeholder with **no registered notification/SOS jobs**.
-
-### 6. Test code locally
-
-```powershell
+```cmd
 npm run lint
 npm run typecheck
 npm test
+npm run build
+npm run dev
+```
+
+Open http://localhost:3000/signup and create a **regular** account. Your verification email link will point to localhost when signup is performed locally. Check inbox/spam, verify, then log in at `/login`. Test username login, password reset at `/forgot-password`, `/account` and signing out. Test production separately after deployment.
+
+For browser tests (requires local env and a running DB):
+
+```cmd
 npx playwright install chromium
 npm run test:e2e
-npm run build
 ```
 
-GitHub Actions repeats lint, typecheck, unit tests, build, PostGIS migration and SQL smoke test using its **own temporary PostGIS service**. Docker is used by the **GitHub CI runner**, not by your Windows machine or Vercel.
+The app requires correctly configured Resend to send real emails. If it fails, confirm domain verification and `EMAIL_FROM`, not just the DNS used for the website.
 
-### 7. Push code to GitHub
+## Step 6 — Add production variables in Vercel BEFORE pushing
 
-```powershell
-git init
-git add .
-git commit -m "SafeZone phase 1 Vercel-first foundation"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/safezone.git
-git push -u origin main
+Visit https://vercel.com/dashboard → SafeZone project → Settings → Environment Variables. **Keep the existing** `DATABASE_URL`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `LOG_LEVEL`. Set/add:
+
+| Variable | Vercel production value |
+| --- | --- |
+| `BETTER_AUTH_URL` | `https://safezone.sukhad.online` |
+| `BETTER_AUTH_SECRET` | NEW 48-byte random base64url secret |
+| `RESEND_API_KEY` | Your Resend API key |
+| `EMAIL_FROM` | `SafeZone <no-reply@mail.sukhad.online>` (verify first) |
+| `NEXT_PUBLIC_APP_URL` | `https://safezone.sukhad.online` |
+| `NEXT_PUBLIC_GOOGLE_LOGIN_ENABLED` | `false` until Google OAuth configured |
+
+No `DATABASE_MIGRATION_URL` or admin database password in Vercel. Vercel should build using the normal `npm run build` (not migrations). Do not enable previews with live auth for untrusted contributors.
+
+## Step 7 — Commit and push using GitHub Desktop
+
+1. Check GitHub Desktop **Changes** contains source changes and updated `package-lock.json`, but **does not** contain `.env.local`, `.next`, `node_modules`, API tokens, or real database passwords in SQL templates.
+2. Commit summary: `SafeZone Phase 2 - authentication and roles`.
+3. **Push origin**. GitHub CI runs the quality and disposable PostGIS database jobs.
+4. Vercel redeploys automatically. Confirm no build errors and visit:
+   - https://safezone.sukhad.online
+   - https://safezone.sukhad.online/signup
+   - https://safezone.sukhad.online/login
+   - https://safezone.sukhad.online/api/health
+
+A successful health check only covers DB and Redis connectivity, **not** mail. Test an actual signup/verification email before marking Phase 2 complete.
+
+## Step 8 — One-time first admin bootstrap (optional until police provisioning)
+
+1. Register *your own* normal account at the production SafeZone domain, click the verification link, and ensure you can log in.
+2. On your trusted Windows development machine, with `DATABASE_MIGRATION_URL` in **local `.env.local`**, run:
+
+```cmd
+npm run auth:bootstrap-admin -- your-verified-email@example.com
 ```
 
-Create the repository first on GitHub, and replace `YOUR_USERNAME`. Commit the generated **package-lock.json** from `npm install`, so GitHub Actions can use `npm ci`.
+This command works **once**, only when no admin exists. It requires a **verified** standard user and records a bootstrap audit row. It never accepts a password from CLI or exposes an admin registration route. Never run this from Vercel.
 
-### 8. Deploy on Vercel
+3. Sign out and log in again. Visit `/admin/police`.
+4. Create a department, refresh, and invite a verified officer's email. The invite lasts 48 hours, is stored hashed, and can be used once. After they verify their email and sign in, they can accept it at `/join-police?token=...`; their existing sessions are revoked and they log in again. **Verify their real police affiliation offline before inviting**. Public signup cannot choose the `police` or `admin` roles.
 
-1. Vercel -> Add New Project -> import the GitHub repo -> Framework: **Next.js** -> Root: `/`.
-2. This project includes `vercel.json` with `bom1` function region. If your Supabase project is **not** in Mumbai, change the region to one close to that project.
-3. Under Vercel Project -> **Settings -> Environment Variables** add these **runtime** variables for the appropriate environment:
-   - `DATABASE_URL`: app-role **transaction pooler** URI (never admin connection)
-   - `UPSTASH_REDIS_REST_URL`: your HTTPS Upstash REST URL
-   - `UPSTASH_REDIS_REST_TOKEN`: your Upstash REST token
-   - `NEXT_PUBLIC_APP_URL`: the HTTPS origin of the deployed app (later used by auth)
-   - `LOG_LEVEL`: `info` (optional)
-4. **DO NOT** add `DATABASE_MIGRATION_URL`, `SUPABASE_SERVICE_ROLE_KEY`, or credentials to source files.
-5. Build command: `npm run build` (default); do **NOT** run DB migrations in Vercel builds. Do migrations from a trusted terminal or CI gated migration job **before** deploying code that depends on them.
-6. Deploy, then visit `https://YOUR_PROJECT.vercel.app/api/health`. The Phase 1 landing page should show an explicit "not a live emergency service" warning.
-7. For future Inngest jobs, connect Inngest to the project and configure signing/event keys in Vercel; the Phase 1 handler intentionally registers no jobs.
-8. Configure the final custom domain in **Vercel -> Project -> Settings -> Domains** when ready. Update `NEXT_PUBLIC_APP_URL` and auth trusted origins in Phase 2.
+## Optional Google OAuth (off by default)
 
-### Folder structure
+Use Google Cloud OAuth console to configure an OAuth web client. Add the authorized redirect URI `https://safezone.sukhad.online/api/auth/callback/google` and only after that add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` in local/Vercel server environments and set `NEXT_PUBLIC_GOOGLE_LOGIN_ENABLED=true`. Google provider email verification is enabled. Don't put the Google client secret in any `NEXT_PUBLIC_` variable.
 
-```
-safezone/
-  .github/workflows/ci.yml       # GitHub Actions, PostGIS integration test
-  drizzle/0000_foundation.sql    # 16-table migration, RLS, geospatial indexes
-  drizzle/meta/_journal.json
-  supabase/00-create-app-role.sql # one-time safezone_app role template
-  scripts/check-database.ts      # live app-role security connection check
-  src/app/                      # Next.js App Router UI
-  src/app/api/health/route.ts    # DB + Upstash dependency health
-  src/app/api/inngest/route.ts   # dormant Inngest HTTP endpoint
-  src/lib/db/                   # Drizzle schema/connection/migrator
-  src/lib/upstash.ts            # REST-based Redis client
-  src/lib/inngest/client.ts     # Inngest client (no workflows yet)
-  src/lib/env.ts                # Zod validation for runtime env
-  src/lib/security/csp.ts      # CSP builder used by proxy.ts
-  tests/unit/                  # Vitest
-  tests/e2e/                   # Playwright
-  tests/sql/smoke.sql          # Database integration smoke test
-  .env.example                 # example config
-  vercel.json                  # Vercel function region
-  README.md                    # this setup guide
-  WORKPLAN.md                  # all eight project phases
-```
+## Security and rollout notes
 
-### Known limits and precautions
+- Public endpoints only reach the server, not Postgres. The `safezone_app` database credential is **server-only**. Better Auth's user/session/account tables use a server-trusted service policy because authentication needs cross-user lookups; **public direct SQL roles remain revoked**. Existing exact report and SOS location RLS remains unchanged. Server Actions recheck roles against the database on every call.
+- CSRF checks are handled by Better Auth's origin/cookie protections and Next.js Server Actions' origin checks, and a strict CSP is provided by `proxy.ts`. Never proxy these endpoints from arbitrary third-party origins.
+- Upstash Lua rate limiting runs atomically. Auth fails closed if Redis is down. Password reset revokes all sessions and database transactions protect its consistency.
+- Police membership is provisioned via admin-issued, emailed, short-lived, one-use tokens. No shared police signup codes. This is a development verification flow; operational police access also needs 2FA, identity validation, and incident-handling authorization testing before release.
+- **No real emergency calls, dispatch, location tracking, or alerts are functional** in this phase. In India call **112** for real emergencies.
+- Database exports/deletions, retention enforcement and 2FA are outstanding security requirements in later phases. Do not enroll live at-risk users until those are implemented and independently reviewed.
 
-- The restricted role's initial RLS policies **default deny** private data. Phase 2 must add safe authentication data access and session-scoped authorization, and cannot rely on a user-supplied PostgreSQL setting as its only authentication check.
-- No bulk customer data or exact emergency coordinates may be sent to logs, external error trackers, or the public map.
-- Geohash6 is a zone identifier, not a guaranteed privacy safeguard. Public maps must suppress/aggregate sparse zones before launch.
-- Emergency queues require transactional persistence, idempotency keys, receipts/acknowledgments, retries, timeouts, on-call alerts and safe fallback; scheduled jobs and webhooks do not constitute verified police dispatch.
-- Vercel does not host a WebSocket server in ordinary Functions; Phase 4/5 will use an external authorized realtime provider rather than exposing exact SOS locations via public broadcasts.
-- Supabase database backups, environment separation, geographic data residency, provider limits, DPA/DPDP compliance and notification registrations must be reviewed before real-user launch.
+## Validation status of this archive
+
+Generated files, JSON and SQL structure, YAML syntax, and TypeScript syntax have been statically checked. **A clean `npm install`, full Next.js build, or live database migration could not be run in the generation environment due to blocked npm network access**. Run Step 5 on Windows, and resolve any dependency/API mismatch before pushing. The source ZIP excludes `package-lock.json` intentionally; your Windows `npm install` will refresh it. Nothing has been deployed or migrated on your behalf.
+
+**Next after Phase 2:** Phase 3 — incident reporting, MapLibre zone map, geohash scoring, filtered heatmap, and safe public aggregation.

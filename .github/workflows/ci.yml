@@ -9,6 +9,15 @@ jobs:
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # These are NON-PRODUCTION values used only while compiling route modules.
+    env:
+      DATABASE_URL: postgresql://build:build@127.0.0.1:5432/unused
+      UPSTASH_REDIS_REST_URL: https://example.invalid
+      UPSTASH_REDIS_REST_TOKEN: dummy-token
+      BETTER_AUTH_SECRET: ci-only-please-never-use-in-production-000000000000
+      BETTER_AUTH_URL: http://localhost:3000
+      RESEND_API_KEY: re_ci_dummy
+      EMAIL_FROM: SafeZone <ci@example.invalid>
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -68,3 +77,4 @@ jobs:
           PGPASSWORD: ci-test-only-password
         run: |
           psql -h 127.0.0.1 -U safezone_owner -d safezone -v ON_ERROR_STOP=1 -f tests/sql/smoke.sql
+          psql -h 127.0.0.1 -U safezone_owner -d safezone -v ON_ERROR_STOP=1 -f tests/sql/auth-smoke.sql

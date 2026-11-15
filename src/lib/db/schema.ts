@@ -30,7 +30,7 @@ export const deliveryStatus = pgEnum("delivery_status", ["pending", "sent", "fai
 export const privacyRequestKind = pgEnum("privacy_request_kind", ["export", "delete"]);
 export const privacyRequestStatus = pgEnum("privacy_request_status", ["pending", "processing", "complete", "failed"]);
 
-// Phase 2 will add Better Auth sessions/accounts/verifications and connect them to users.
+// Better Auth uses this existing Phase 1 users table; role is never supplied by public callers.
 export const users = pgTable("users", {
   id: text("id").primaryKey(), // compatible with Better Auth's string IDs
   name: text("name").notNull(),
@@ -208,3 +208,57 @@ export const privacyRequests = pgTable("privacy_requests", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   completedAt: timestamp("completed_at", { withTimezone: true }),
 });
+
+
+// Better Auth core tables: explicit adapter mappings are defined in src/lib/auth.ts.
+export const authSession = pgTable("session", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("session_user_id_idx").on(t.userId)]);
+
+export const authAccount = pgTable("account", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  accountId: text("account_id").notNull(),
+  providerId: text("provider_id").notNull(),
+  accessToken: text("access_token"),
+  refreshToken: text("refresh_token"),
+  accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+  refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+  scope: text("scope"),
+  idToken: text("id_token"),
+  password: text("password"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("account_user_id_idx").on(t.userId),
+  uniqueIndex("account_provider_identity_idx").on(t.providerId, t.accountId),
+]);
+
+export const authVerification = pgTable("verification", {
+  id: text("id").primaryKey(),
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("verification_identifier_idx").on(t.identifier)]);
+
+// Single-use, hashed, expiring admin-provisioned police invitations.
+export const policeInvites = pgTable("police_invites", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  departmentId: uuid("department_id").notNull().references(() => policeDepartments.id),
+  email: text("email").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  acceptedBy: text("accepted_by").references(() => users.id),
+  invitedBy: text("invited_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("police_invites_email_idx").on(t.email)]);
