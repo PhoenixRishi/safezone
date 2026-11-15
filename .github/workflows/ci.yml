@@ -47,6 +47,18 @@ jobs:
           PGPASSWORD: ci-test-only-password
         run: |
           psql -h 127.0.0.1 -U safezone_owner -d safezone -v ON_ERROR_STOP=1 -c "CREATE ROLE safezone_app LOGIN PASSWORD 'ci-test-only-app-password'"
+      # CI-only: the PostGIS Docker image pre-installs the extension in public,
+      # whereas Supabase and our migration expect extensions.geometry.
+      # This database is temporary and contains no application data.
+      - name: Put PostGIS in extensions schema (CI only)
+        env:
+          PGPASSWORD: ci-test-only-password
+        run: |
+          psql -h 127.0.0.1 -U safezone_owner -d safezone -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA IF NOT EXISTS extensions;
+          DROP EXTENSION IF EXISTS postgis CASCADE;
+          CREATE EXTENSION postgis WITH SCHEMA extensions;
+          SQL
       - name: Apply migrations
         env:
           DATABASE_MIGRATION_URL: postgresql://safezone_owner:ci-test-only-password@127.0.0.1:5432/safezone
