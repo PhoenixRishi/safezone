@@ -1,0 +1,58 @@
+name: SafeZone CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: if test -f package-lock.json; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgis/postgis:18-3.7
+        env:
+          POSTGRES_DB: safezone
+          POSTGRES_USER: safezone_owner
+          POSTGRES_PASSWORD: ci-test-only-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U safezone_owner -d safezone"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: if test -f package-lock.json; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Provision restricted role
+        env:
+          PGPASSWORD: ci-test-only-password
+        run: |
+          psql -h 127.0.0.1 -U safezone_owner -d safezone -v ON_ERROR_STOP=1 -c "CREATE ROLE safezone_app LOGIN PASSWORD 'ci-test-only-app-password'"
+      - name: Apply migrations
+        env:
+          DATABASE_MIGRATION_URL: postgresql://safezone_owner:ci-test-only-password@127.0.0.1:5432/safezone
+        run: npm run db:migrate
+      - name: Verify PostGIS and RLS
+        env:
+          PGPASSWORD: ci-test-only-password
+        run: |
+          psql -h 127.0.0.1 -U safezone_owner -d safezone -v ON_ERROR_STOP=1 -f tests/sql/smoke.sql
