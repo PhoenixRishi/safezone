@@ -43,3 +43,8 @@ The AWS 1GB VPS isn't necessary; retain it as an optional separate sandbox or he
 ## When to move between phases
 
 Implement and verify **one phase at a time**. The user says **next** to start Phase 2; don't conflate a working Phase 1 deployment with functional SOS or police services.
+
+
+## Phase 3 implementation (2026-11)
+
+See `PHASE3_CHANGES.md` and `README.md`: MapLibre client, MapTiler vector tiles, PostGIS geohash-6, private incident reports, 14-day decay, category and day/night filtering, corroborated public zones, 90-day cron retention, and tests. Phases 4–8 remain pending.

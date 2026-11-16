@@ -12,7 +12,8 @@ export default async function AccountPage() {
       <div><dt className="text-xs text-slate-500 dark:text-slate-400">Role</dt><dd className="capitalize">{user.role}</dd></div>
     </dl>
     {user.role === "admin" && <Link className="mt-5 inline-block text-rose-700 underline dark:text-rose-300" href="/admin/police">Manage police access</Link>}
+    <p className="mt-5"><Link className="font-semibold text-rose-700 underline dark:text-rose-300" href="/map">Open safety map and report an unsafe area</Link> · <Link className="font-semibold text-rose-700 underline dark:text-rose-300" href="/my-reports">My reports</Link></p>
     <AccountControls />
-    <p className="mt-10 text-sm text-slate-600 dark:text-slate-300">Incident reporting and emergency dispatch are not operational yet. In India, call <a href="tel:112" className="underline">112</a> for immediate help.</p>
+    <p className="mt-10 text-sm text-slate-600 dark:text-slate-300">Emergency dispatch is not operational yet. In India, call <a href="tel:112" className="underline">112</a> for immediate help.</p>
   </main>;
 }
