@@ -1,112 +1,250 @@
-# SafeZone Phase 3 — Community risk map, private incident reports
+<div align="center">
 
-**Existing project:** `https://safezone.sukhad.online` (Next.js 16, Better Auth, Supabase PostGIS, Upstash Redis, GitHub Desktop, Vercel). This archive **extends** Phase 2, it is not a new Supabase/Vercel project.
+# SafeZone
 
-> **NOT AN EMERGENCY SERVICE.** Reports/risk estimates are unverified community signals. There is no real-time police dispatch or SOS in this phase. For emergencies in India dial **112**.
+### Community-powered safety reporting, risk awareness, and consent-based SOS sharing
+
+**Next.js · TypeScript · Supabase PostGIS · MapLibre · Better Auth · Upstash · Vercel**
+
+[Live application](https://safezone.sukhad.online) · [Safety map](https://safezone.sukhad.online/map) · [Source code](https://github.com/officialsukhad/safezone)
+
+![Project version](https://img.shields.io/badge/version-0.4.0-2563eb)
+![Project status](https://img.shields.io/badge/status-active%20development-f59e0b)
+![Next.js](https://img.shields.io/badge/Next.js-16-black)
+![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6)
+
+</div>
+
+> [!IMPORTANT]
+> **SafeZone is a development-stage safety platform, not an emergency-response service.** Its SOS feature can record an alert and, when explicitly configured, send updates to consenting trusted contacts. **It does not notify or dispatch police.** Browser-based location updates are not guaranteed to continue after a device sleeps or a browser tab closes. In an emergency in India, call **112** or your local emergency number.
+
+## About SafeZone
+
+SafeZone is a privacy-aware community safety platform designed to help people identify potentially unsafe areas, report incidents, and share temporary SOS information with trusted contacts. It combines crowdsourced reports with geographic risk aggregation, while protecting individual reports and exact locations from public disclosure.
+
+The application is being developed in incremental phases. **Phases 1–3 have been deployed; Phase 4 code passes local checks and its core interface has been tested, but external notification integrations and the Phase 4 production rollout are pending.** The separate offline presentation prototype is not this production application.
+
+## Features
+
+| Area | Capabilities | Status |
+| --- | --- | --- |
+| Foundation | Next.js App Router, Supabase PostgreSQL + PostGIS, Drizzle migrations, Upstash Redis, GitHub Actions, Vercel | Deployed |
+| Accounts | Email/password signup, email verification, password reset, session management, admin and police-role onboarding | Deployed |
+| Community reporting | Report unsafe places by category, severity, and day/night context; view your private report history | Deployed |
+| Safety map | MapLibre map with MapTiler tiles, GPS/manual location selection, category/time filters, aggregated risk zones | Deployed |
+| Public-zone privacy | Public geographic risk appears only after reports from **at least 3 distinct verified users** in the same zone | Deployed |
+| SOS | Five-second cancel countdown, authenticated alert creation, status updates, stop-sharing/mark-safe flow | Locally tested |
+| Trusted contacts | Add/remove up to 5 contacts, encrypted contact details, expiring invitation links, consent and phone-verification flow | Implemented; external verification pending |
+| Live location | Temporary access links for consenting contacts, owner-controlled termination, limited location retention | Implemented; end-to-end testing pending |
+| External notifications | Signed QStash jobs, Twilio SMS / optional approved WhatsApp, optional browser Web Push | Implemented as opt-in integrations; **disabled by default** |
+| Police dispatch | Verified departmental delivery, acknowledgment and operational workflows | **Not implemented** (Phase 5) |
+
+### Risk-map privacy
+
+A submitted report is **not immediately painted onto the public map**. SafeZone aggregates reports into geohash-based areas and requires at least three **different verified reporters** to corroborate the same zone before displaying its public risk layer. Individual report coordinates, private notes, and private SOS records are not exposed by the public zone API.
+
+## Technology stack
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | Next.js 16 App Router, React 19, TypeScript, Tailwind CSS, accessible UI components |
+| Authentication | Better Auth, Argon2id password hashing, email verification and recovery through Resend |
+| Database | PostgreSQL, PostGIS, Drizzle ORM, schema migrations and restricted application role |
+| Geographic UI | MapLibre GL JS and MapTiler vector maps |
+| Validation and security | Zod, role checks, rate limiting, row-level security, secure headers |
+| Caching and limits | Upstash Redis |
+| Optional notification jobs | Upstash QStash with signed callbacks |
+| Optional messaging | Twilio Verify, Twilio SMS, approved WhatsApp templates |
+| Optional browser notifications | Web Push / VAPID |
+| Testing | ESLint, TypeScript, Vitest, Playwright, SQL smoke tests |
+| Deployment | Vercel and GitHub Actions CI |
 
 ## Architecture
 
-```text
-Browser /map (MapLibre + MapTiler vector tiles)
-     |                  | report POST (same-origin, verified session)
-     | public GET       +--> Next.js Route Handler --> Redis rate limits
-     v                                           |        |
-  /api/v1/zones     DB security-definer         |    PostgreSQL RLS
-     |              coarse aggregate            v
-     +--> Supabase PostGIS <-- 6-char geohash zone and PRIVATE coordinate/report
-                 ^
-                 | daily Vercel Cron with secret -> delete reports older than 90 days
+```mermaid
+flowchart TD
+    U[Citizen web app] --> N[Next.js App Router / API]
+    P[Admin and police-role access] --> N
+    N --> A[Better Auth]
+    N --> D[(Supabase PostgreSQL + PostGIS)]
+    N --> R[(Upstash Redis)]
+    U --> M[MapLibre / MapTiler]
+    N -. optional; disabled by default .-> Q[Upstash QStash]
+    Q -. signed callback .-> W[SOS notification worker]
+    W -. consenting and verified recipients .-> T[Twilio SMS / approved WhatsApp]
+    W -. optional .-> B[Web Push]
 ```
 
-**Trade-offs:** Geohash-6 is more portable on Supabase than an H3 extension; score and risk band are calculated at query time instead of a permanently stale cache. To protect anonymity, the public map requires three distinct verified users in the same zone *after filters*. This is stricter than simply publishing each report and may yield an empty map while adoption grows. You must not claim a blank map is safe.
+**There is no operational police-dispatch connection in the current architecture.** Roles and admin onboarding do not imply an active integration with an emergency control room.
 
-## 1. Update the existing Windows clone
+## Getting started
 
-1. Stop the local Next.js server.
-2. Back up `C:\Users\Dell\Documents\GitHub\safezone`.
-3. **Recommended:** download `safezone-phase3-upgrade.zip` alongside this full archive. Extract its contents over the **existing** cloned repository folder. It includes only changed/added files and will not touch your existing `.git`, `.env.local`, or local `package-lock.json`.
-4. If using the **full** project zip instead, copy **the contents** over the same repository, NOT a nested directory. Do not overwrite `.git`, `.env.local`, or your local `package-lock.json`.
-5. Open the existing `safezone` folder in VS Code/Windows CMD.
+### Prerequisites
 
-```cmd
+- **Node.js 22.14+** and npm
+- A Supabase project with PostgreSQL/PostGIS
+- An Upstash Redis REST database
+- A Resend account and verified sending domain for account emails
+- A MapTiler browser key (restrict allowed origins to your domains)
+
+Twilio, QStash and VAPID credentials are **not required** for local SOS recording when delivery is disabled.
+
+### 1. Clone and install
+
+```bash
+git clone https://github.com/officialsukhad/safezone.git
+cd safezone
 npm install
-npm run lint
-npm run typecheck
-npm test
-npm run build
 ```
 
-`npm install` updates `package-lock.json` with MapLibre and the previously working dependency override. Commit that lockfile to GitHub. If `npm run typecheck` complains about a removed/generated route, stop dev and run `rmdir /s /q .next` and retry.
+### 2. Configure environment variables
 
-## 2. MapTiler tiles
-
-- Create a MapTiler account at <https://cloud.maptiler.com/>.
-- Copy a browser/public map key from Keys. Use the starter/free tier if eligible; check terms/usage limits.
-- Restrict the browser key to `https://safezone.sukhad.online` and to your permitted localhost origin when developing. MapTiler keys are public by design, but domain restriction reduces abuse.
-- Add `NEXT_PUBLIC_MAPTILER_KEY=YOUR_MAP_KEY` to **`.env.local`** on Windows and to **Vercel → SafeZone → Settings → Environment Variables** for Production.
-- Keep existing Better Auth, Supabase, Upstash, Resend variables untouched. For production `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` must be `https://safezone.sukhad.online`.
-
-## 3. Database migration — run ONCE with your existing Supabase database
-
-From the existing clone with its **privileged, LOCAL ONLY** `DATABASE_MIGRATION_URL` in `.env.local`:
+Copy `.env.example` to `.env.local`. On Windows CMD:
 
 ```cmd
+copy .env.example .env.local
+```
+
+Fill in the real credentials locally. The essential groups are:
+
+| Environment variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Restricted PostgreSQL connection used by the application |
+| `DATABASE_MIGRATION_URL` | Privileged migration connection; **local/trusted CI only, never Vercel** |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Redis and rate limiting |
+| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Sessions and authentication |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Verification and password reset email |
+| `NEXT_PUBLIC_APP_URL` | Public base URL of the application |
+| `NEXT_PUBLIC_MAPTILER_KEY` | Public browser map key |
+| `SOS_ENCRYPTION_KEY` | Private 32-byte Base64 key for SOS/contact encryption |
+| `SOS_CONTACT_DELIVERY_ENABLED` | Set to **`false`** until supervised message-delivery testing succeeds |
+| `SOS_PHONE_VERIFY_ENABLED` | Set to **`false`** until Twilio Verify is configured |
+
+Generate an SOS encryption key:
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+```
+
+**Never commit `.env.local` or paste real keys into issues or chat logs.** Keep an encrypted backup of the SOS key; rotating it without migrating existing encrypted records prevents them from being decrypted.
+
+### 3. Apply migrations and check database access
+
+```bash
 npm run db:migrate
 npm run db:check
 ```
 
-The incremental `0002_reporting.sql` adds a safezone_app zone-insert policy and two limited privilege SQL functions. Drizzle applies only migrations not already in its journal. **Do not edit or rerun `0000_foundation.sql` or `0001_auth.sql` directly.** Don't run test SQL files against your real Supabase project. Do not run `DROP EXTENSION postgis` against Supabase.
+Migrations are versioned in `drizzle/`:
 
-Your current user, admin and police invitation records remain intact.
+- `0000_foundation.sql` — infrastructure and geographic foundation
+- `0001_auth.sql` — authentication and roles
+- `0002_reporting.sql` — private incident reports and aggregated risk zones
+- `0003_sos.sql` — trusted contacts, SOS, temporary shares and delivery records
 
-## 4. Retention (mandatory)
+Do not reapply individual migration files manually after the migration command succeeds.
 
-Generate a random secret on Windows:
+### 4. Start local development
 
-```cmd
-node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
-```
-
-Add `CRON_SECRET=<generated>` to **Vercel Production** environment variables. Optionally add to `.env.local` for testing. Never commit it. Vercel automatically sends the `Authorization: Bearer <CRON_SECRET>` header to the cron path in `vercel.json` at `03:00 UTC` each day. This job physically deletes expired incident report rows; report confirmations cascade. Ensure your Vercel plan supports the specified daily cron job, and monitor failures via Vercel logs. Disable public reporting if you cannot operate the retention process.
-
-**Never put `DATABASE_MIGRATION_URL` in Vercel.** It remains local-only.
-
-## 5. Local test
-
-```cmd
+```bash
 npm run dev
 ```
 
-Open <http://localhost:3000/map>. Ensure local `BETTER_AUTH_URL=http://localhost:3000`. Sign in with your verified account. Select a location by tapping the map, GPS, or manual coordinates, choose category/severity/day-night, and submit. Open <http://localhost:3000/my-reports> to confirm it is stored. The public map won't show a zone until at least **3 distinct users** report the same geohash-6 area (and match the current filters). Use a **dedicated non-production test database** if testing with multiple dummy accounts and synthetic incident locations; don't seed invented incidents into the live platform.
+Open [http://localhost:3000](http://localhost:3000). Useful routes:
 
-Optional API check (bounds around Bengaluru):
+| Route | Function |
+| --- | --- |
+| `/map` | Community risk map and reporting |
+| `/my-reports` | Private report history |
+| `/sos` | SOS dashboard |
+| `/contacts` | Trusted-contact management |
+| `/account` | Account settings |
+| `/admin/police` | Admin police-role management (not police dispatch) |
+| `/api/health` | Database and Redis availability |
 
-```text
-http://localhost:3000/api/v1/zones?west=77.4&south=12.8&east=77.8&north=13.2&category=all&period=all
+## Testing and quality checks
+
+```bash
+npm run lint
+npm run typecheck
+npm run test
+npm run build
+npm run check
+npm audit --omit=dev
 ```
 
-Expected object: `{"zones":[],"privacy":"..."}` initially. When populated it returns only `{zone_id,polygon,longitude,latitude,level}`, never report/user identifiers, text, or exact coordinates.
+For browser end-to-end tests (after installing the required browser):
 
-## 6. Push and production deploy
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
 
-1. Confirm `npm run check`, `npm run db:check`, and `npm audit --omit=dev` are clean (review any warnings; do not use `npm audit fix --force`).
-2. Verify `.env.local`, `node_modules`, `.next`, SQL passwords and other credentials are NOT staged in GitHub Desktop.
-3. Set Vercel `NEXT_PUBLIC_MAPTILER_KEY`, `CRON_SECRET`; retain current database/Redis/auth/Resend environment values. Changing env requires a new production deployment.
-4. In **GitHub Desktop**, Commit to main (`SafeZone Phase 3: private reporting and public risk zones`), then **Push origin**.
-5. Wait for **both** GitHub Actions jobs (quality and database) and the Vercel deployment to pass.
-6. Open <https://safezone.sukhad.online/map> and check filters, accessible manual coordinates, a verified test account's report, and <https://safezone.sukhad.online/api/health>.
-7. Monitor Vercel function logs and Cron history. If deployment fails, revert the code deployment; do not blindly roll back a migration containing existing data.
+**Last locally verified Phase 4 results:** 28/28 Vitest unit tests passed, ESLint clean, TypeScript clean, Next.js production build successful, and `npm audit --omit=dev` reported zero vulnerabilities. These results are **not** a security certification and do not establish that Twilio/QStash delivery works in production.
 
-## Tests
+## Phase 4 — SOS and notification setup
 
-- Vitest: geohash encoding, deterministic 14-day decay and bands, minimum three unique reporters, strict request/bbox validation, existing Phase 2 auth tests.
-- GitHub Actions database job: isolated PostGIS container initializes `extensions` schema (CI **only**), runs all 3 migrations, verifies RLS and checks public aggregation with 1 vs 3 distinct reports, category/day filter, and absence of sensitive fields.
-- Playwright: existing auth navigation plus map page smoke test.
+Contact delivery is intentionally **off by default**. The intended activation order is:
 
-## Where each file lives
+1. Verify core SOS flows with delivery disabled and synthetic data in a **separate development database**.
+2. Configure **Twilio Verify** and confirm the recipient controls their phone number and explicitly consents.
+3. Configure a compliant **Twilio Messaging Service**, including appropriate sender and opt-out support.
+4. Configure **Upstash QStash** token, current signing key, next signing key and `SOS_JOB_BASE_URL` for HTTPS callbacks.
+5. Optionally configure VAPID keys and Web Push for a supported browser.
+6. Deploy to Vercel **with `SOS_CONTACT_DELIVERY_ENABLED=false`**, verify CI, then run a supervised end-to-end test with consenting participants before considering delivery activation.
 
-See `PHASE3_CHANGES.md` for the full file-level change list.
+Additional optional variables are documented in [`.env.example`](.env.example): `TWILIO_*`, `QSTASH_*`, `SOS_JOB_BASE_URL`, `VAPID_*`, and `NEXT_PUBLIC_VAPID_PUBLIC_KEY`.
 
-## Scope of future phases
+> **Location-sharing limitations:** Browser location updates need an active, permitted browser session. Tracking links are sensitive, expire, and are revoked when sharing ends. A queued message or a provider-accepted SMS is **not proof of receipt**. Official police dispatch is not enabled.
 
-Phase 4 adds trusted contacts, live SOS alerts and notifications; Phase 5 verified police dashboard, API keys, signed webhooks, audit; Phase 6 moderation and anti-abuse; Phase 7 safe routes, check-ins, PWA, i18n; Phase 8 extensive security, incident response, load testing and deployment hardening. Do not present Phase 3's reports or map as verified criminal data or a guaranteed safe routing solution.
+## Project roadmap
+
+| Phase | Focus | Current state |
+| --- | --- | --- |
+| **1** | Foundation, geospatial database, Redis, CI/CD, deployment | ✅ Deployed |
+| **2** | Authentication, verification, sessions, authorization | ✅ Deployed |
+| **3** | Community safety reporting and privacy-preserving risk map | ✅ Deployed |
+| **4** | SOS, consent-based trusted contacts, temporary tracking, notifications | 🟡 Local implementation verified; production integrations pending |
+| **5** | Verified police integration, scoped access, signed webhooks and acknowledgment tracking | Planned |
+| **6** | Report moderation, abuse resistance, reputation and admin analytics | Planned |
+| **7** | Safer routing, walk-with-me, internationalization and installable PWA | Planned |
+| **8** | Full security/privacy assessment, accessibility, resilience and release hardening | Planned |
+
+## Project structure
+
+```text
+safezone/
+├── src/
+│   ├── app/                 # Pages, authenticated API routes and route handlers
+│   ├── components/          # Auth, map, SOS and shared UI components
+│   └── lib/                 # Authentication, DB, safety rules, SOS and infrastructure
+├── drizzle/                 # Versioned Postgres/PostGIS migrations
+├── public/                  # Static assets and optional push service worker
+├── scripts/                 # Database checks, migrations helpers, worker asset copy
+├── tests/                   # Unit, SQL smoke and browser tests
+├── .github/workflows/       # GitHub Actions CI
+├── .env.example             # Configuration template (no real secrets)
+└── package.json
+```
+
+## Deployment and privacy notes
+
+- Vercel hosts the application; Supabase stores its relational/geospatial data.
+- The application uses restricted database credentials; migrations use a separately privileged connection.
+- Public risk data is aggregated. Exact incident locations, private notes, contact phone numbers and SOS locations must not appear on public endpoints.
+- Contact phone numbers and temporary share capabilities are encrypted; ownership/consent checks and session-based authorization protect private operations.
+- Cleanup jobs handle expiry of sensitive data. Confirm the authenticated retention cron is actually scheduled in each deployment.
+- Do not use synthetic danger reports or fake emergency alerts in a shared production database.
+- Before public emergency-related use, complete independent security testing, delivery/acknowledgment validation, operational monitoring, and emergency-service coordination.
+
+## Project links
+
+- **Web application:** https://safezone.sukhad.online
+- **GitHub:** https://github.com/officialsukhad/safezone
+- **Issues:** https://github.com/officialsukhad/safezone/issues
+
+---
+
+<div align="center">
+  <sub>SafeZone is an actively developed community-safety project. It does not replace local emergency services.</sub>
+</div>
